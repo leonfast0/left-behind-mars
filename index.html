@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d1d">
+  <title>Left Behind: Mars</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      background: #090d1d;
+      color: #f5f2e9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background:
+        radial-gradient(ellipse at 50% 0%, #20294b 0, transparent 56%),
+        #090d1d;
+    }
+    .game-shell { width: min(100%, 980px); }
+    .topline {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+      margin: 0 2px 12px;
+    }
+    .eyebrow {
+      color: #93a8cb;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .22em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 4px 0 0; font-size: clamp(22px, 4vw, 32px); letter-spacing: .035em; }
+    .status { color: #aab8d2; font-size: 13px; text-align: right; }
+    .frame {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #52617e;
+      border-radius: 14px;
+      background: #10172a;
+      box-shadow: 0 24px 80px #0009, 0 0 45px #536ea622;
+    }
+    canvas { display: block; width: 100%; aspect-ratio: 16 / 9; pointer-events: none; }
+    .overlay {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      background: linear-gradient(90deg, #090d1ddd, #090d1d88 58%, #090d1d55);
+      transition: opacity .35s ease;
+    }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .story { width: min(480px, 100%); margin-right: auto; }
+    .chapter {
+      color: #f5a66b;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+    .story h2 {
+      max-width: 460px;
+      margin: 10px 0;
+      font-size: clamp(30px, 6vw, 54px);
+      line-height: .98;
+      letter-spacing: -.035em;
+    }
+    .story p { max-width: 420px; color: #c1cce0; line-height: 1.65; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 19px;
+      color: #1a1720;
+      background: #ffb878;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #c77649;
+      transition: transform .12s, filter .12s;
+    }
+    button:hover { filter: brightness(1.09); transform: translateY(-1px); }
+    button:active { transform: translateY(2px); box-shadow: 0 2px 0 #c77649; }
+    .hint {
+      position: absolute;
+      bottom: 13px;
+      right: 16px;
+      color: #d3dded;
+      font-size: 12px;
+      text-shadow: 0 2px 4px #000;
+    }
+    .below {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin: 12px 2px 0;
+      color: #9eacc5;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .below strong { color: #f5f2e9; }
+    .touch-controls { display: none; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+    .touch-controls button { width: 52px; padding: 10px 0; background: #35415c; color: white; box-shadow: 0 3px 0 #20283a; }
+    .touch-controls button[data-action="chop"] { width: auto; padding: 10px 16px; background: #a56d46; }
+    .touch-controls button[data-action="interact"],
+    .touch-controls button[data-action="craft"] { width: auto; padding: 10px 14px; }
+    @media (max-width: 620px) {
+      body { padding: 12px; }
+      .overlay { background: linear-gradient(90deg, #090d1deF, #090d1d99); }
+      .story h2 { font-size: clamp(28px, 9vw, 42px); }
+      .story p { font-size: 14px; }
+      .hint { display: none; }
+      .touch-controls { display: flex; }
+      .below { font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topline">
+      <div>
+        <div class="eyebrow">A tiny space adventure</div>
+        <h1>LEFT BEHIND: MARS</h1>
+      </div>
+      <div class="status" id="status">MISSION · EARTH, 2049</div>
+    </header>
+    <section class="frame" aria-label="Game scene">
+      <canvas id="game" width="960" height="540" aria-label="Rocket-building adventure game"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="story">
+          <div class="chapter" id="chapter">Your crew left for Mars</div>
+          <h2 id="story-title">They forgot you.</h2>
+          <p id="story-copy">Your crew is on its way to Mars, but you're still on Earth. Gather loose wood, build a workbench, craft a pickaxe, and explore the cave for stone. Craft an axe to break the house doors and find rocket supplies.</p>
+          <button id="start">Start searching</button>
+        </div>
+      </div>
+      <div class="hint" id="hint">MOVE: WASD / ARROWS · ENTER HOMES TO FIND SUPPLIES</div>
+    </section>
+    <nav class="touch-controls" aria-label="Movement controls">
+      <button data-dir="up" aria-label="Move up">▲</button>
+      <button data-dir="left" aria-label="Move left">◀</button>
+      <button data-dir="down" aria-label="Move down">▼</button>
+      <button data-dir="right" aria-label="Move right">▶</button>
+      <button data-action="interact" aria-label="Interact">USE</button>
+      <button data-action="craft" aria-label="Craft equipment">CRAFT</button>
+      <button data-action="chop" aria-label="Use equipped tool">TOOL</button>
+    </nav>
+    <div class="below">
+      <span id="objective"><strong>First:</strong> Gather wood and build a workbench.</span>
+      <span id="equipment"><strong>Gear:</strong> Hands · Wood 0 · Stone 0</span>
+      <span id="resource-count">RESOURCES 0 / 5</span>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const overlay = document.querySelector("#overlay");
+      const title = document.querySelector("#story-title");
+      const copy = document.querySelector("#story-copy");
+      const chapter = document.querySelector("#chapter");
+      const start = document.querySelector("#start");
+      const status = document.querySelector("#status");
+      const objective = document.querySelector("#objective");
+      const equipment = document.querySelector("#equipment");
+      const resourceCount = document.querySelector("#resource-count");
+      const hint = document.querySelector("#hint");
+      const W = canvas.width, H = canvas.height;
+      const keys = new Set();
+      let mode = "intro", launchStart = 0, lastTime = 0, elapsed = 0;
+      let walking = false, walkPhase = 0;
+      let player = { x: 470, y: 500, r: 13, speed: 205 };
+      let insideHome = null, outsidePosition = null;
+      let collected = 0, woodCollected = 0, stoneCollected = 0;
+      let hasWorkbench = false, hasPickaxe = false, hasAxe = false;
+      const trees = Array.from({ length: 14 }, (_, i) => ({
+        x: (i * 139 + 38) % W,
+        y: 345 + (i * 37) % 145,
+        chopped: false
+      }));
+      const woodPiles = [
+        { x: 530, y: 495, collected: false },
+        { x: 650, y: 500, collected: false },
+        { x: 790, y: 495, collected: false },
+        { x: 315, y: 480, collected: false },
+        { x: 850, y: 500, collected: false }
+      ];
+      const workbenchSite = { x: 490, y: 475 };
+      const caveEntrance = { x: 900, y: 480 };
+      const caveRocks = [
+        { x: 320, y: 260, hits: 0, broken: false },
+        { x: 660, y: 270, hits: 0, broken: false },
+        { x: 340, y: 390, hits: 0, broken: false },
+        { x: 680, y: 400, hits: 0, broken: false }
+      ];
+      const resources = [
+        { home: "01", roomX: 550, roomY: 225, got: false, color: "#ffc46b", name: "Rocket blueprint" },
+        { home: "02", roomX: 350, roomY: 220, got: false, color: "#82e3d1", name: "Fuel cell" },
+        { home: "03", roomX: 560, roomY: 350, got: false, color: "#ffc46b", name: "Engine" },
+        { home: "04", roomX: 845, roomY: 290, got: false, color: "#82e3d1", name: "Oxygen tank" },
+        { home: "05", roomX: 560, roomY: 420, got: false, color: "#ffc46b", name: "Titanium" }
+      ];
+      const homes = [
+        { x: 208, baseY: 363, number: "01", doorBroken: false },
+        { x: 380, baseY: 363, number: "02", doorBroken: false },
+        { x: 610, baseY: 363, number: "03", doorBroken: false },
+        { x: 830, baseY: 418, number: "04", doorBroken: false },
+        { x: 298, baseY: 408, number: "05", doorBroken: false }
+      ];
+      const stars = Array.from({ length: 95 }, (_, i) => ({
+        x: (i * 193 + 41) % W, y: (i * 89 + 13) % 310,
+        r: i % 9 === 0 ? 1.8 : .9, phase: i * 1.71
+      }));
+      const terrainDetails = Array.from({ length: 620 }, (_, i) => ({
+        x: (i * 127 + 17) % W,
+        y: 389 + (i * 73) % 151,
+        r: 1 + (i * 11) % 6,
+        tone: i % 6
+      }));
+      const terrainTexture = document.createElement("canvas");
+      terrainTexture.width = W;
+      terrainTexture.height = H;
+      const textureCtx = terrainTexture.getContext("2d");
+      const texturePixels = textureCtx.createImageData(terrainTexture.width, terrainTexture.height);
+      let textureSeed = 84271;
+      const randomTexture = () => {
+        textureSeed = (textureSeed * 1664525 + 1013904223) >>> 0;
+        return textureSeed / 4294967296;
+      };
+      const noiseGrid = (columns, rows) => Array.from(
+        { length: columns * rows },
+        randomTexture
+      );
+      const broadNoise = noiseGrid(50, 30);
+      const fineNoise = noiseGrid(162, 92);
+      const sampleNoise = (grid, columns, rows, x, y) => {
+        const gx = x / terrainTexture.width * (columns - 1);
+        const gy = y / terrainTexture.height * (rows - 1);
+        const x0 = Math.floor(gx), y0 = Math.floor(gy);
+        const x1 = Math.min(columns - 1, x0 + 1), y1 = Math.min(rows - 1, y0 + 1);
+        const tx = gx - x0, ty = gy - y0;
+        const top = grid[y0 * columns + x0] * (1 - tx) + grid[y0 * columns + x1] * tx;
+        const bottom = grid[y1 * columns + x0] * (1 - tx) + grid[y1 * columns + x1] * tx;
+        return top * (1 - ty) + bottom * ty;
+      };
+      for (let y = 0; y < terrainTexture.height; y++) {
+        for (let x = 0; x < terrainTexture.width; x++) {
+          const i = (y * terrainTexture.width + x) * 4;
+          const broad = sampleNoise(broadNoise, 50, 30, x, y);
+          const fine = sampleNoise(fineNoise, 162, 92, x, y);
+          const variation = (broad * .78 + fine * .22 - .5) * 42;
+          texturePixels.data[i] = 103 + variation * .54;
+          texturePixels.data[i + 1] = 154 + variation;
+          texturePixels.data[i + 2] = 86 + variation * .45;
+          texturePixels.data[i + 3] = 45;
+        }
+      }
+      textureCtx.putImageData(texturePixels, 0, 0);
+      for (let i = 0; i < 260; i++) {
+        const x = randomTexture() * terrainTexture.width;
+        const y = 420 + randomTexture() * 112;
+        const radius = 2 + randomTexture() * 6;
+        textureCtx.fillStyle = i % 3 ? "rgba(216, 225, 148, .28)" : "rgba(36, 101, 69, .28)";
+        textureCtx.beginPath();
+        textureCtx.ellipse(x, y, radius * 1.8, radius * .75, randomTexture() * Math.PI, 0, Math.PI * 2);
+        textureCtx.fill();
+        textureCtx.fillStyle = "rgba(244, 241, 190, .25)";
+        textureCtx.beginPath();
+        textureCtx.ellipse(x - radius * .35, y - radius * .24, radius * .7, radius * .24, -.2, 0, Math.PI * 2);
+        textureCtx.fill();
+      }
+      for (let i = 0; i < 1750; i++) {
+        const x = randomTexture() * terrainTexture.width;
+        const y = 420 + randomTexture() * 112;
+        const height = 2 + randomTexture() * 8;
+        const bend = (randomTexture() - .5) * 5;
+        textureCtx.strokeStyle = ["rgba(33, 99, 69, .43)", "rgba(222, 231, 155, .52)", "rgba(72, 131, 76, .48)"][i % 3];
+        textureCtx.lineWidth = .7 + randomTexture() * 1.1;
+        textureCtx.beginPath();
+        textureCtx.moveTo(x, y);
+        textureCtx.quadraticCurveTo(x + bend * .4, y - height * .6, x + bend, y - height);
+        textureCtx.stroke();
+      }
+      for (let i = 0; i < 170; i++) {
+        const x = randomTexture() * terrainTexture.width;
+        const y = 420 + randomTexture() * 112;
+        const radius = 1.5 + randomTexture() * 4.5;
+        textureCtx.fillStyle = "rgba(54, 91, 71, .48)";
+        textureCtx.beginPath();
+        textureCtx.ellipse(x + 1, y + 1, radius * 1.5, radius, .15, 0, Math.PI * 2);
+        textureCtx.fill();
+        textureCtx.fillStyle = "rgba(180, 185, 143, .75)";
+        textureCtx.beginPath();
+        textureCtx.ellipse(x, y, radius * 1.5, radius * .8, -.15, Math.PI, Math.PI * 2);
+        textureCtx.fill();
+      }
+
+      function roundedRect(x, y, w, h, r, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fill();
+      }
+      function drawBackground(t, cameraX = 0, cameraY = 0) {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#62b9ed"); sky.addColorStop(.62, "#b8e4f6"); sky.addColorStop(1, "#e1f4ef");
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#fff4c2";
+        ctx.beginPath(); ctx.arc(804, 92, 40, 0, Math.PI * 2); ctx.fill();
+        const cloud = (x, y, scale) => {
+          ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+          ctx.fillStyle = "#f7fcff";
+          ctx.beginPath();
+          ctx.arc(-28, 4, 17, 0, Math.PI * 2);
+          ctx.arc(-8, -8, 23, 0, Math.PI * 2);
+          ctx.arc(17, 0, 19, 0, Math.PI * 2);
+          ctx.arc(35, 7, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        cloud(165, 104, 1); cloud(520, 160, .72); cloud(858, 206, .85);
+        ctx.save();
+        ctx.translate(cameraX * .16, cameraY * .16);
+        ctx.fillStyle = "#78bd86";
+        ctx.beginPath(); ctx.moveTo(0, 326); ctx.quadraticCurveTo(145, 275, 300, 322); ctx.quadraticCurveTo(465, 268, 620, 320); ctx.quadraticCurveTo(800, 275, 960, 312); ctx.lineTo(960, 540); ctx.lineTo(0, 540); ctx.fill();
+        ctx.fillStyle = "#4e9b65";
+        ctx.beginPath(); ctx.moveTo(0, 382); ctx.quadraticCurveTo(205, 325, 410, 382); ctx.quadraticCurveTo(660, 330, 960, 375); ctx.lineTo(960, 540); ctx.lineTo(0, 540); ctx.fill();
+        ctx.fillStyle = "#72b66f";
+        ctx.beginPath(); ctx.moveTo(0, 420); ctx.quadraticCurveTo(245, 365, 480, 416); ctx.quadraticCurveTo(720, 365, 960, 405); ctx.lineTo(960, 540); ctx.lineTo(0, 540); ctx.fill();
+        ctx.save();
+        ctx.beginPath(); ctx.moveTo(0, 420); ctx.quadraticCurveTo(245, 365, 480, 416); ctx.quadraticCurveTo(720, 365, 960, 405); ctx.lineTo(960, 540); ctx.lineTo(0, 540); ctx.closePath(); ctx.clip();
+        ctx.globalAlpha = .78;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(terrainTexture, 0, 0, W, H);
+        ctx.restore();
+        terrainDetails.forEach((detail, i) => {
+          ctx.globalAlpha = .11 + (detail.tone % 4) * .045;
+          ctx.fillStyle = ["#173f43", "#d4e5a0", "#b7f2dc", "#427b53", "#e7d08d", "#8ce0cb"][detail.tone];
+          ctx.beginPath();
+          ctx.ellipse(detail.x, detail.y, detail.r * 2.4, detail.r * .8, (i % 7) * .22, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        for (let i = 0; i < 19; i++) {
+          const x = 24 + (i * 53) % 912;
+          const y = 459 + (i * 37) % 76;
+          const sway = Math.sin(t * .0015 + i) * 4;
+          const stemH = 19 + (i * 17) % 28;
+          const hue = i % 3;
+          const stemColor = ["#52b795", "#83bb62", "#55a8a2"][hue];
+          const tipColor = ["#a4ffe2", "#dbf78b", "#9cf5ef"][hue];
+          const glow = .42 + (Math.sin(t * .003 + i * 2) + 1) * .12;
+          ctx.globalAlpha = .24;
+          ctx.fillStyle = tipColor;
+          ctx.beginPath(); ctx.ellipse(x, y - stemH * .45, 11, stemH * .75, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = .95;
+          ctx.strokeStyle = stemColor; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(x, y + 10); ctx.bezierCurveTo(x - 9, y - 1, x + sway, y - stemH * .55, x + sway, y - stemH); ctx.stroke();
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x + 1, y - stemH * .35); ctx.quadraticCurveTo(x - 15, y - stemH * .55, x - 12, y - stemH * .8);
+          ctx.moveTo(x + 1, y - stemH * .55); ctx.quadraticCurveTo(x + 15, y - stemH * .72, x + 13, y - stemH * .93);
+          ctx.stroke();
+          ctx.globalAlpha = glow;
+          ctx.fillStyle = tipColor;
+          ctx.beginPath(); ctx.ellipse(x + sway, y - stemH, 5, 8, .2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x - 12, y - stemH * .8, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x + 13, y - stemH * .93, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#b8c6c2";
+        ctx.beginPath(); ctx.moveTo(367, 540); ctx.lineTo(419, 330); ctx.lineTo(541, 330); ctx.lineTo(595, 540); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#eaf0e9"; ctx.lineWidth = 3; ctx.setLineDash([14, 13]);
+        ctx.beginPath(); ctx.moveTo(480, 540); ctx.lineTo(480, 333); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#3e8455";
+        trees.forEach((tree, i) => {
+          if (tree.chopped) return;
+          const x = tree.x, y = tree.y;
+          ctx.fillRect(x - 2, y, 4, 18);
+          ctx.beginPath(); ctx.arc(x, y - 5, 9 + i % 5, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.restore();
+      }
+      function drawRocket(x, y, scale, flame, label) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+        if (flame) {
+          const flicker = 30 + Math.sin(elapsed * 24) * 7;
+          ctx.fillStyle = "#ffb05e";
+          ctx.beginPath(); ctx.moveTo(-14, 14); ctx.lineTo(0, 14 + flicker); ctx.lineTo(14, 14); ctx.fill();
+          ctx.fillStyle = "#fff0a5";
+          ctx.beginPath(); ctx.moveTo(-7, 14); ctx.lineTo(0, 14 + flicker * .64); ctx.lineTo(7, 14); ctx.fill();
+        }
+        ctx.fillStyle = "#ecedf0";
+        ctx.beginPath(); ctx.moveTo(0, -72); ctx.quadraticCurveTo(29, -39, 24, 14); ctx.lineTo(-24, 14); ctx.quadraticCurveTo(-29, -39, 0, -72); ctx.fill();
+        ctx.fillStyle = "#e88266";
+        ctx.beginPath(); ctx.moveTo(-24, 4); ctx.lineTo(-41, 22); ctx.lineTo(-22, 18); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(24, 4); ctx.lineTo(41, 22); ctx.lineTo(22, 18); ctx.fill();
+        ctx.fillStyle = "#426783"; ctx.beginPath(); ctx.arc(0, -24, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffb878"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center"; ctx.fillText(label, 0, 3);
+        ctx.restore();
+      }
+      function drawResource(resource, t) {
+        if (resource.got) return;
+        const bob = Math.sin(t * .004 + resource.x) * 4;
+        ctx.save(); ctx.translate(resource.x, resource.y + bob);
+        ctx.globalAlpha = .18; ctx.fillStyle = resource.color; ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.fillStyle = resource.color; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(11, -3); ctx.lineTo(8, 12); ctx.lineTo(-8, 12); ctx.lineTo(-11, -3); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff1c8"; ctx.fillRect(-2, -6, 4, 12);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center"; ctx.fillText(resource.name, 0, 25);
+        ctx.restore();
+      }
+      function drawHome(home, t) {
+        const x = home.x, baseY = home.baseY;
+        const light = .72 + (Math.sin(t * .003 + x) + 1) * .12;
+        ctx.save();
+        ctx.globalAlpha = .2;
+        ctx.fillStyle = "#173c3d";
+        ctx.beginPath(); ctx.ellipse(x, baseY + 5, 65, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#e7d4a9";
+        ctx.fillRect(x - 43, baseY - 43, 86, 43);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x - 43, baseY - 43, 86, 43);
+        ctx.clip();
+        for (let i = 0; i < 17; i++) {
+          const markX = x - 40 + (i * 29) % 80;
+          const markY = baseY - 40 + (i * 17) % 36;
+          ctx.strokeStyle = i % 3 === 0 ? "rgba(255, 247, 215, .42)" : "rgba(139, 111, 76, .2)";
+          ctx.lineWidth = i % 4 === 0 ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(markX, markY);
+          ctx.lineTo(markX + 4 + (i % 5) * 2, markY - (i % 2 ? 1 : 3));
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = "#c29b6d";
+        ctx.fillRect(x - 48, baseY - 47, 96, 7);
+        ctx.fillStyle = "#a65c4c";
+        ctx.beginPath();
+        ctx.moveTo(x - 55, baseY - 43);
+        ctx.lineTo(x, baseY - 82);
+        ctx.lineTo(x + 55, baseY - 43);
+        ctx.closePath(); ctx.fill();
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x - 55, baseY - 43);
+        ctx.lineTo(x, baseY - 82);
+        ctx.lineTo(x + 55, baseY - 43);
+        ctx.closePath();
+        ctx.clip();
+        for (let row = 0; row < 5; row++) {
+          const y = baseY - 47 - row * 7;
+          ctx.strokeStyle = row % 2 ? "rgba(255, 194, 146, .55)" : "rgba(104, 57, 48, .42)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 54, y);
+          ctx.lineTo(x + 54, y);
+          ctx.stroke();
+          const offset = row % 2 ? 10 : 0;
+          for (let tileX = x - 45 + offset; tileX < x + 50; tileX += 20) {
+            ctx.beginPath();
+            ctx.moveTo(tileX, y - 6);
+            ctx.lineTo(tileX, y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        ctx.fillStyle = "#d27b5d";
+        ctx.beginPath();
+        ctx.moveTo(x - 39, baseY - 54);
+        ctx.lineTo(x, baseY - 80);
+        ctx.lineTo(x + 39, baseY - 54);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#8b5147";
+        ctx.fillRect(x + 26, baseY - 74, 10, 23);
+        if (home.doorBroken) {
+          ctx.fillStyle = "#493c3b";
+          ctx.fillRect(x - 12, baseY - 35, 24, 35);
+          ctx.strokeStyle = "#bc8a55";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 15, baseY - 30); ctx.lineTo(x - 5, baseY - 22); ctx.lineTo(x - 12, baseY - 12);
+          ctx.moveTo(x + 15, baseY - 29); ctx.lineTo(x + 5, baseY - 18); ctx.lineTo(x + 13, baseY - 8);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#634c47";
+          ctx.fillRect(x - 11, baseY - 34, 22, 34);
+          ctx.strokeStyle = "rgba(255, 224, 181, .62)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x - 11, baseY - 34, 22, 34);
+          ctx.fillStyle = "#e3bd78";
+          ctx.beginPath(); ctx.arc(x + 6, baseY - 17, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = `rgba(255, 227, 151, ${light})`;
+        ctx.fillRect(x - 34, baseY - 34, 14, 15);
+        ctx.fillRect(x + 20, baseY - 34, 14, 15);
+        ctx.strokeStyle = "#fff0cc"; ctx.lineWidth = 2;
+        ctx.strokeRect(x - 34, baseY - 34, 14, 15);
+        ctx.strokeRect(x + 20, baseY - 34, 14, 15);
+        ctx.strokeStyle = "rgba(255, 248, 219, .92)"; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x - 27, baseY - 34); ctx.lineTo(x - 27, baseY - 19);
+        ctx.moveTo(x - 34, baseY - 27); ctx.lineTo(x - 20, baseY - 27);
+        ctx.moveTo(x + 27, baseY - 34); ctx.lineTo(x + 27, baseY - 19);
+        ctx.moveTo(x + 20, baseY - 27); ctx.lineTo(x + 34, baseY - 27);
+        ctx.stroke();
+        ctx.fillStyle = "#e8d1a5";
+        ctx.fillRect(x - 17, baseY, 34, 5);
+        ctx.fillStyle = "#365f4c";
+        ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText(`HOME ${home.number}`, x, baseY - 88);
+        ctx.restore();
+      }
+      function drawAstronaut(t) {
+        const step = walking ? Math.sin(walkPhase) * 5 : 0;
+        const bob = walking ? Math.abs(Math.sin(walkPhase)) * 2 : 0;
+        ctx.save();
+        ctx.translate(player.x, player.y + bob);
+        ctx.globalAlpha = .24;
+        ctx.fillStyle = "#173c3d";
+        ctx.beginPath(); ctx.ellipse(0, 14, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "#35485a"; ctx.lineWidth = 5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-6, 5); ctx.lineTo(-8 + step, 14); ctx.moveTo(6, 5); ctx.lineTo(8 - step, 14); ctx.stroke();
+        ctx.strokeStyle = "#c8dce2"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-9, -4); ctx.lineTo(-14 - step, 3); ctx.moveTo(9, -4); ctx.lineTo(14 + step, 3); ctx.stroke();
+        roundedRect(-9, -7, 18, 19, 6, "#e5edf0");
+        roundedRect(-7, -3, 14, 5, 2, "#e7a66f");
+        ctx.fillStyle = "#edf3f3"; ctx.beginPath(); ctx.arc(0, -13, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#69b9cb"; ctx.beginPath(); ctx.ellipse(2, -13, 5, 6, -.25, 0, Math.PI * 2); ctx.fill();
+        if (hasAxe || hasPickaxe) {
+          ctx.strokeStyle = "#714b35"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(13, 2); ctx.lineTo(22, -15); ctx.stroke();
+          ctx.fillStyle = hasAxe ? "#b9d1d1" : "#b9a889";
+          ctx.beginPath();
+          if (hasAxe) {
+            ctx.moveTo(17, -16); ctx.lineTo(26, -19); ctx.lineTo(24, -10); ctx.lineTo(19, -9);
+          } else {
+            ctx.moveTo(17, -16); ctx.lineTo(27, -20); ctx.lineTo(22, -12); ctx.lineTo(27, -5); ctx.lineTo(17, -10);
+          }
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = "#fff"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText("YOU", 0, -28);
+        ctx.restore();
+      }
+      function drawWorld(t) {
+        drawBackground(0);
+        homes.forEach(home => drawHome(home, 0));
+        roundedRect(94, 250, 78, 70, 5, "#303b52");
+        roundedRect(102, 260, 62, 16, 3, "#738ba3");
+        ctx.fillStyle = "#e9c076"; ctx.font = "bold 10px Trebuchet MS"; ctx.textAlign = "center"; ctx.fillText("MISSION CONTROL", 133, 289);
+        roundedRect(720, 260, 124, 54, 6, "#354259");
+        ctx.fillStyle = "#91e2d4"; ctx.fillRect(733, 270, 17, 17); ctx.fillRect(758, 270, 17, 17); ctx.fillRect(783, 270, 17, 17);
+        ctx.fillStyle = "#e7d8bd"; ctx.font = "bold 11px Trebuchet MS"; ctx.fillText("FUEL SHED", 782, 305);
+        roundedRect(444, 298, 72, 10, 4, "#c2ccd0");
+        ctx.strokeStyle = "#d1b877"; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(451, 300); ctx.lineTo(451, 224); ctx.lineTo(470, 224);
+        ctx.moveTo(509, 300); ctx.lineTo(509, 224); ctx.lineTo(490, 224);
+        ctx.moveTo(451, 252); ctx.lineTo(509, 252);
+        ctx.stroke();
+        drawRocket(480, 268, .62, false, "ARES II");
+        ctx.fillStyle = "#e7d8bd"; ctx.font = "bold 10px Trebuchet MS"; ctx.fillText("ROCKET ASSEMBLY", 480, 323);
+        woodPiles.forEach(pile => {
+          if (pile.collected) return;
+          ctx.strokeStyle = "#765139"; ctx.lineWidth = 6; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(pile.x - 8, pile.y + 3); ctx.lineTo(pile.x + 8, pile.y - 3); ctx.stroke();
+          ctx.strokeStyle = "#c49461"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(pile.x - 5, pile.y + 7); ctx.lineTo(pile.x + 9, pile.y + 3); ctx.stroke();
+          ctx.fillStyle = "#fff4d5"; ctx.font = "bold 8px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText("WOOD", pile.x, pile.y + 20);
+        });
+        if (hasWorkbench) {
+          roundedRect(workbenchSite.x - 28, workbenchSite.y - 22, 56, 12, 3, "#80583d");
+          ctx.fillStyle = "#b98351";
+          ctx.fillRect(workbenchSite.x - 28, workbenchSite.y - 24, 56, 6);
+          ctx.fillStyle = "#80583d";
+          ctx.fillRect(workbenchSite.x - 23, workbenchSite.y - 10, 6, 21);
+          ctx.fillRect(workbenchSite.x + 17, workbenchSite.y - 10, 6, 21);
+          ctx.fillStyle = "#fff4d5"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText("WORKBENCH · CRAFT", workbenchSite.x, workbenchSite.y + 24);
+        } else {
+          ctx.fillStyle = "rgba(76, 62, 47, .55)";
+          ctx.beginPath(); ctx.ellipse(workbenchSite.x, workbenchSite.y + 4, 26, 10, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fff4d5"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText("BUILD TABLE HERE", workbenchSite.x, workbenchSite.y - 12);
+        }
+        ctx.fillStyle = "#513a38";
+        ctx.beginPath(); ctx.ellipse(caveEntrance.x, caveEntrance.y, 30, 20, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#8b6550";
+        ctx.beginPath(); ctx.ellipse(caveEntrance.x, caveEntrance.y + 8, 23, 12, 0, Math.PI, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff4d5"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText("CAVE · E", caveEntrance.x, caveEntrance.y + 32);
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, .58)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(616, 154);
+        ctx.lineTo(636, 136);
+        ctx.stroke();
+        drawRocket(646, 122, .27, false, "");
+        ctx.restore();
+        drawAstronaut(t);
+      }
+      function drawInterior(t) {
+        const wall = ctx.createLinearGradient(0, 0, 0, H);
+        wall.addColorStop(0, "#e8d7b4");
+        wall.addColorStop(.24, "#d7bd91");
+        wall.addColorStop(.25, "#9a795d");
+        wall.addColorStop(1, "#765b4a");
+        ctx.fillStyle = wall;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#b68e69";
+        ctx.fillRect(0, 128, W, 18);
+        ctx.fillStyle = "#c9a477";
+        ctx.fillRect(0, 146, W, H - 146);
+        for (let row = 0; row < 7; row++) {
+          const y = 160 + row * 56;
+          ctx.strokeStyle = "rgba(91, 63, 48, .2)";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+          for (let col = row % 2 ? 80 : 0; col < W; col += 160) {
+            ctx.beginPath(); ctx.moveTo(col, y - 56); ctx.lineTo(col, y); ctx.stroke();
+          }
+        }
+        ctx.fillStyle = "#493c3b";
+        ctx.font = "bold 18px Trebuchet MS";
+        ctx.textAlign = "center";
+        ctx.fillText(`HOME ${insideHome.number} · INSIDE`, W / 2, 43);
+        ctx.fillStyle = "#ab694f";
+        ctx.fillRect(97, 72, 134, 54);
+        ctx.fillStyle = "#93c9d1";
+        ctx.fillRect(107, 81, 114, 36);
+        ctx.strokeStyle = "#f3e5c4";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(104, 78, 120, 42);
+        ctx.beginPath(); ctx.moveTo(164, 80); ctx.lineTo(164, 118); ctx.stroke();
+        ctx.fillStyle = "#7a503e";
+        ctx.fillRect(72, 203, 140, 16);
+        ctx.fillRect(82, 219, 12, 72); ctx.fillRect(190, 219, 12, 72);
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = ["#d77b56", "#d9b558", "#76a77b", "#688eaa"][i];
+          ctx.fillRect(87 + i * 29, 173 + (i % 2) * 13, 22, 30 - (i % 2) * 13);
+        }
+        roundedRect(273, 278, 235, 106, 20, "#527d81");
+        roundedRect(289, 291, 203, 49, 12, "#91b5a8");
+        ctx.fillStyle = "#dfc69a";
+        ctx.fillRect(295, 371, 12, 33); ctx.fillRect(474, 371, 12, 33);
+        roundedRect(608, 195, 188, 78, 9, "#845b43");
+        ctx.fillStyle = "#a8774f";
+        ctx.fillRect(624, 209, 156, 8);
+        ctx.fillStyle = "#ebd19d";
+        ctx.fillRect(634, 217, 46, 42); ctx.fillRect(707, 217, 58, 42);
+        roundedRect(666, 336, 205, 91, 12, "#526b78");
+        ctx.fillStyle = "#d9c7aa";
+        ctx.fillRect(682, 345, 172, 14);
+        ctx.fillStyle = "#f2e7ce";
+        ctx.beginPath(); ctx.arc(795, 380, 3, 0, Math.PI * 2); ctx.fill();
+        if (insideHome.doorBroken) {
+          ctx.fillStyle = "#493c3b";
+          ctx.fillRect(427, 432, 106, 108);
+          ctx.strokeStyle = "#b88451"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(437, 446); ctx.lineTo(454, 461); ctx.lineTo(443, 477);
+          ctx.moveTo(523, 450); ctx.lineTo(507, 468); ctx.lineTo(519, 486); ctx.stroke();
+        } else {
+          ctx.fillStyle = "#5b493d";
+          ctx.fillRect(427, 432, 106, 108);
+          ctx.fillStyle = "#895d43";
+          ctx.fillRect(438, 440, 84, 100);
+          ctx.fillStyle = "#e8c987";
+          ctx.beginPath(); ctx.arc(509, 489, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#f2dfbd";
+        ctx.font = "bold 12px Trebuchet MS";
+        ctx.fillText(insideHome.doorBroken ? "E · FRONT DOOR" : "SPACE · BREAK THE DOOR WITH YOUR AXE", W / 2, 425);
+        const roomResource = resources.find(resource => resource.home === insideHome.number);
+        if (roomResource) drawResource({ ...roomResource, x: roomResource.roomX, y: roomResource.roomY }, t);
+        ctx.fillStyle = `rgba(255, 239, 191, ${.5 + Math.sin(t * .003) * .1})`;
+        ctx.beginPath(); ctx.arc(480, 466, 36, 0, Math.PI * 2); ctx.fill();
+        drawAstronaut(t);
+      }
+      function drawCave(t) {
+        const cave = ctx.createLinearGradient(0, 0, 0, H);
+        cave.addColorStop(0, "#343548");
+        cave.addColorStop(.55, "#514852");
+        cave.addColorStop(1, "#82624e");
+        ctx.fillStyle = cave;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#252839";
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 90);
+        ctx.lineTo(840, 120); ctx.lineTo(740, 96); ctx.lineTo(610, 130);
+        ctx.lineTo(480, 95); ctx.lineTo(340, 128); ctx.lineTo(210, 94);
+        ctx.lineTo(95, 125); ctx.lineTo(0, 95); ctx.closePath(); ctx.fill();
+        for (let i = 0; i < 24; i++) {
+          const x = (i * 193 + 29) % W;
+          const y = 110 + (i * 71) % 400;
+          ctx.fillStyle = i % 2 ? "rgba(191, 157, 125, .22)" : "rgba(27, 31, 47, .27)";
+          ctx.beginPath(); ctx.ellipse(x, y, 12 + i % 17, 5 + i % 8, i % 3 * .2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#2c2835";
+        ctx.beginPath(); ctx.ellipse(480, 469, 61, 31, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#d9d3c7";
+        ctx.font = "bold 18px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText("CAVE · STONE", W / 2, 43);
+        ctx.font = "bold 11px Trebuchet MS";
+        ctx.fillText("USE YOUR PICKAXE TO BREAK ROCKS", W / 2, 67);
+        caveRocks.forEach((rock, index) => {
+          if (rock.broken) return;
+          ctx.fillStyle = "#363442";
+          ctx.beginPath();
+          ctx.moveTo(rock.x - 31, rock.y + 17);
+          ctx.lineTo(rock.x - 26, rock.y - 7);
+          ctx.lineTo(rock.x - 8, rock.y - 23);
+          ctx.lineTo(rock.x + 17, rock.y - 19);
+          ctx.lineTo(rock.x + 31, rock.y + 3);
+          ctx.lineTo(rock.x + 23, rock.y + 20);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#73717a";
+          ctx.beginPath();
+          ctx.moveTo(rock.x - 26, rock.y - 7);
+          ctx.lineTo(rock.x - 8, rock.y - 23);
+          ctx.lineTo(rock.x + 2, rock.y - 2);
+          ctx.lineTo(rock.x - 9, rock.y + 9);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#a9a09a";
+          ctx.beginPath(); ctx.moveTo(rock.x - 8, rock.y - 23); ctx.lineTo(rock.x + 17, rock.y - 19);
+          ctx.lineTo(rock.x + 22, rock.y - 2); ctx.lineTo(rock.x + 2, rock.y - 2); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#e9dac4"; ctx.font = "bold 9px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText(`ROCK ${index + 1} · ${3 - rock.hits} HITS`, rock.x, rock.y + 35);
+        });
+        ctx.fillStyle = "#e4d7c3"; ctx.font = "bold 11px Trebuchet MS";
+        ctx.fillText("EXIT · PRESS E", 480, 520);
+        drawAstronaut(t);
+      }
+      function drawMarsArrival(t) {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#141b38"); sky.addColorStop(.58, "#713e60"); sky.addColorStop(1, "#e07d55");
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+        stars.forEach(star => {
+          ctx.globalAlpha = .35 + (Math.sin(t * .002 + star.phase) + 1) * .28;
+          ctx.fillStyle = "#f4f3ff";
+          ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        const mars = ctx.createRadialGradient(753, 151, 5, 753, 151, 75);
+        mars.addColorStop(0, "#ffbd79"); mars.addColorStop(.72, "#d96750"); mars.addColorStop(1, "#8d4251");
+        ctx.fillStyle = mars; ctx.beginPath(); ctx.arc(753, 151, 75, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(119, 53, 57, .35)";
+        for (let i = 0; i < 7; i++) {
+          const x = 711 + (i * 43) % 87, y = 122 + (i * 31) % 62;
+          ctx.beginPath(); ctx.ellipse(x, y, 4 + i % 4, 2 + i % 3, .3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#603d55";
+        ctx.beginPath(); ctx.moveTo(0, 356); ctx.quadraticCurveTo(170, 303, 360, 356); ctx.quadraticCurveTo(620, 294, 960, 348); ctx.lineTo(960, H); ctx.lineTo(0, H); ctx.fill();
+        ctx.fillStyle = "#a8514e";
+        ctx.beginPath(); ctx.moveTo(0, 415); ctx.quadraticCurveTo(250, 356, 480, 411); ctx.quadraticCurveTo(730, 353, 960, 405); ctx.lineTo(960, H); ctx.lineTo(0, H); ctx.fill();
+        ctx.fillStyle = "#d87859";
+        ctx.beginPath(); ctx.moveTo(0, 467); ctx.quadraticCurveTo(225, 412, 480, 462); ctx.quadraticCurveTo(700, 420, 960, 453); ctx.lineTo(960, H); ctx.lineTo(0, H); ctx.fill();
+        for (let i = 0; i < 26; i++) {
+          const x = (i * 151 + 31) % W, y = 427 + (i * 47) % 105;
+          ctx.fillStyle = i % 2 ? "rgba(255, 190, 130, .25)" : "rgba(75, 38, 51, .25)";
+          ctx.beginPath(); ctx.ellipse(x, y, 8 + i % 13, 2 + i % 3, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        roundedRect(421, 410, 118, 12, 4, "#c7b9ac");
+        drawRocket(480, 345, .9, false, "ARES II");
+        drawRocket(735, 362, .55, false, "EARTH");
+        ctx.fillStyle = "#ffe1bf"; ctx.font = "bold 16px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText("MARS · EXPLORE THE PLANET", 480, 95);
+        ctx.fillStyle = "#fff0d6"; ctx.font = "bold 10px Trebuchet MS";
+        ctx.fillText("RETURN ROCKET · PRESS E", 735, 408);
+        drawAstronaut(t);
+      }
+      function drawReturnFlight(t) {
+        const progress = Math.min(1, (t - launchStart) / 3600);
+        ctx.fillStyle = "#090e23";
+        ctx.fillRect(0, 0, W, H);
+        stars.forEach(star => {
+          ctx.globalAlpha = .35 + (Math.sin(t * .002 + star.phase) + 1) * .28;
+          ctx.fillStyle = "#f4f3ff";
+          ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        const marsSize = Math.max(12, 86 - progress * 74);
+        ctx.fillStyle = "#b9574e";
+        ctx.beginPath(); ctx.arc(220, 400, marsSize, 0, Math.PI * 2); ctx.fill();
+        const earthSize = 12 + progress * 78;
+        ctx.fillStyle = "#3183ae";
+        ctx.beginPath(); ctx.arc(760, 175, earthSize, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#68b979";
+        ctx.beginPath(); ctx.ellipse(745, 162, earthSize * .45, earthSize * .24, -.35, 0, Math.PI * 2); ctx.fill();
+        drawRocket(365 + progress * 260, 340 - progress * 150, .72, true, "EARTH");
+        ctx.fillStyle = "#fff3d4"; ctx.font = "bold 18px Trebuchet MS"; ctx.textAlign = "center";
+        ctx.fillText("FLYING BACK TO EARTH", 480, 92);
+      }
+      function drawLaunch(t) {
+        const progress = Math.min(1, (t - launchStart) / 4200);
+        if (progress < .38) {
+          drawBackground(t);
+          const launchProgress = progress / .38;
+          drawRocket(480, 290 - launchProgress * 300, 1.05 - launchProgress * .36, true, "ARES II");
+          drawAstronaut(t, 480, 470);
+          ctx.fillStyle = "#fff3d4"; ctx.font = "bold 18px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText("ROCKET LAUNCH · EARTH", 480, 92);
+        } else if (progress < .72) {
+          ctx.fillStyle = "#090e23"; ctx.fillRect(0, 0, W, H);
+          stars.forEach(star => {
+            ctx.globalAlpha = .35 + (Math.sin(t * .002 + star.phase) + 1) * .28;
+            ctx.fillStyle = "#f4f3ff"; ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+          });
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#3183ae"; ctx.beginPath(); ctx.arc(195, 402, 98, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#68b979"; ctx.beginPath(); ctx.ellipse(175, 378, 45, 24, -.35, 0, Math.PI * 2); ctx.fill();
+          drawRocket(480 + (progress - .38) * 190, 300 - (progress - .38) * 120, .82, true, "ARES II");
+          ctx.fillStyle = "#fff3d4"; ctx.font = "bold 18px Trebuchet MS"; ctx.textAlign = "center";
+          ctx.fillText("ON THE WAY TO MARS", 480, 92);
+        } else {
+          drawMarsArrival(t);
+        }
+      }
+      function beginGame() {
+        mode = "playing"; elapsed = 0; lastTime = performance.now();
+        overlay.classList.add("hidden");
+        status.textContent = "MISSION · ABANDONED SPACEPORT";
+        objective.innerHTML = "<strong>First:</strong> Gather 2 loose wood and press E at the table site.";
+        hint.textContent = "WALK OVER LOOSE WOOD · E TO BUILD THE TABLE · C TO CRAFT";
+        requestAnimationFrame(loop);
+      }
+      function refreshEquipment() {
+        const tools = [hasPickaxe ? "Pickaxe" : "", hasAxe ? "Axe" : ""].filter(Boolean).join(" + ") || "Hands";
+        equipment.innerHTML = `<strong>Gear:</strong> ${tools} · Wood ${woodCollected} · Stone ${stoneCollected}`;
+      }
+      function interactWithDoor() {
+        if (mode === "mars") {
+          if (Math.hypot(player.x - 735, player.y - 380) > 76) {
+            objective.innerHTML = "<strong>Walk to the return rocket</strong> and press E to fly back to Earth.";
+            return;
+          }
+          mode = "returning";
+          launchStart = performance.now();
+          status.textContent = "RETURNING · EARTH";
+          objective.innerHTML = "<strong>Return flight started!</strong> You are heading back to Earth.";
+          requestAnimationFrame(returnLoop);
+          return;
+        }
+        if (mode === "inside") {
+          if (Math.hypot(player.x - 480, player.y - 466) > 55) return;
+          if (!insideHome.doorBroken) {
+            objective.innerHTML = "<strong>The door is stuck!</strong> Use your axe (Space) to break it open.";
+            return;
+          }
+          mode = "playing";
+          player.x = outsidePosition.x;
+          player.y = outsidePosition.y;
+          status.textContent = "MISSION · ABANDONED SPACEPORT";
+          insideHome = null;
+          outsidePosition = null;
+          return;
+        }
+        if (mode === "cave") {
+          if (Math.hypot(player.x - 480, player.y - 466) > 60) return;
+          mode = "playing";
+          player.x = outsidePosition.x;
+          player.y = outsidePosition.y;
+          outsidePosition = null;
+          status.textContent = "MISSION · ABANDONED SPACEPORT";
+          return;
+        }
+        if (mode !== "playing") return;
+        if (Math.hypot(player.x - workbenchSite.x, player.y - (workbenchSite.y + 2)) < 60) {
+          if (hasWorkbench) {
+            objective.innerHTML = "<strong>Workbench ready.</strong> Press C to craft your next tool.";
+          } else if (woodCollected >= 2) {
+            woodCollected -= 2;
+            hasWorkbench = true;
+            refreshEquipment();
+            objective.innerHTML = "<strong>Workbench built!</strong> Stand by it and press C to craft a pickaxe.";
+          } else {
+            objective.innerHTML = `<strong>Need 2 wood to build the workbench.</strong> You have ${woodCollected}; gather loose wood from the ground.`;
+          }
+          return;
+        }
+        if (Math.hypot(player.x - caveEntrance.x, player.y - caveEntrance.y) < 52) {
+          if (!hasPickaxe) {
+            objective.innerHTML = "<strong>The cave rocks block the way.</strong> Craft a pickaxe at your workbench first.";
+            return;
+          }
+          outsidePosition = { x: player.x, y: player.y };
+          player.x = 480;
+          player.y = 466;
+          mode = "cave";
+          status.textContent = "LOCATION · STONE CAVE";
+          objective.innerHTML = "<strong>Mine stone:</strong> Stand near a rock and press Space three times.";
+          return;
+        }
+        const home = homes.find(candidate =>
+          Math.hypot(player.x - candidate.x, player.y - (candidate.baseY + 14)) < 56
+        );
+        if (!home) return;
+        if (!hasAxe) {
+          objective.innerHTML = "<strong>The house door is locked.</strong> Craft an axe with wood and cave stone first.";
+          return;
+        }
+        insideHome = home;
+        outsidePosition = { x: player.x, y: player.y };
+        player.x = 480;
+        player.y = 466;
+        mode = "inside";
+        status.textContent = `LOCATION · HOME ${home.number}`;
+      }
+      function craftAtWorkbench() {
+        if (mode !== "playing" || !hasWorkbench ||
+            Math.hypot(player.x - workbenchSite.x, player.y - workbenchSite.y) > 160) {
+          objective.innerHTML = "<strong>Go to your workbench.</strong> It is beside the rocket road.";
+          return;
+        }
+        if (!hasPickaxe) {
+          if (woodCollected < 2) {
+            objective.innerHTML = `<strong>Pickaxe needs 2 wood.</strong> You have ${woodCollected}.`;
+            return;
+          }
+          woodCollected -= 2;
+          hasPickaxe = true;
+          refreshEquipment();
+          objective.innerHTML = "<strong>Pickaxe crafted!</strong> Find the cave at the far-right edge and press E to enter.";
+          return;
+        }
+        if (!hasAxe) {
+          if (woodCollected < 1 || stoneCollected < 2) {
+            objective.innerHTML = `<strong>Axe needs 1 wood and 2 stone.</strong> You have ${woodCollected} wood and ${stoneCollected} stone.`;
+            return;
+          }
+          woodCollected -= 1;
+          stoneCollected -= 2;
+          hasAxe = true;
+          refreshEquipment();
+          objective.innerHTML = "<strong>Axe crafted!</strong> Press E at a house to enter, then Space by the inside door to break it and get out.";
+          return;
+        }
+        objective.innerHTML = "<strong>Tools ready!</strong> Use your axe to break house doors and search inside for rocket supplies.";
+      }
+      function useTool() {
+        if (mode === "cave") {
+          if (!hasPickaxe) {
+            objective.innerHTML = "<strong>You need a pickaxe to mine cave rocks.</strong>";
+            return;
+          }
+          const rock = caveRocks
+            .filter(candidate => !candidate.broken)
+            .sort((a, b) => Math.hypot(player.x - a.x, player.y - a.y) -
+              Math.hypot(player.x - b.x, player.y - b.y))[0];
+          if (!rock || Math.hypot(player.x - rock.x, player.y - rock.y) > 58) {
+            objective.innerHTML = "<strong>No rock close enough.</strong> Walk up to a boulder and press Space.";
+            return;
+          }
+          rock.hits++;
+          if (rock.hits >= 3) {
+            rock.broken = true;
+            stoneCollected++;
+            refreshEquipment();
+            objective.innerHTML = `<strong>Rock broken!</strong> You collected stone. Total stone: ${stoneCollected}.`;
+          } else {
+            objective.innerHTML = `<strong>Crack!</strong> Hit the rock ${3 - rock.hits} more time${rock.hits === 1 ? "s" : ""}.`;
+          }
+          return;
+        }
+        if (mode === "inside") {
+          if (Math.hypot(player.x - 480, player.y - 466) > 58) {
+            objective.innerHTML = "<strong>Move close to the front door</strong> to break it with your axe.";
+            return;
+          }
+          if (!hasAxe) {
+            objective.innerHTML = "<strong>The door will not budge.</strong> Craft an axe at the workbench first.";
+            return;
+          }
+          insideHome.doorBroken = true;
+          player.x = outsidePosition.x;
+          player.y = outsidePosition.y;
+          mode = "playing";
+          status.textContent = "MISSION · ABANDONED SPACEPORT";
+          objective.innerHTML = `<strong>Door broken!</strong> You made it outside Home ${insideHome.number}.`;
+          insideHome = null;
+          outsidePosition = null;
+          return;
+        }
+        if (mode !== "playing") return;
+        if (!hasAxe) {
+          objective.innerHTML = "<strong>You need an axe to chop trees.</strong> Gather wood, make a workbench, then craft an axe.";
+          return;
+        }
+        const tree = trees
+          .filter(candidate => !candidate.chopped)
+          .sort((a, b) => Math.hypot(player.x - a.x, player.y - (a.y + 8)) -
+            Math.hypot(player.x - b.x, player.y - (b.y + 8)))[0];
+        if (!tree || Math.hypot(player.x - tree.x, player.y - (tree.y + 8)) > 38) {
+          objective.innerHTML = "<strong>No tree close enough.</strong> Walk up to a tree and press Space to chop it.";
+          return;
+        }
+        tree.chopped = true;
+        woodCollected++;
+        refreshEquipment();
+        objective.innerHTML = `<strong>Tree chopped!</strong> You collected wood. Total wood: ${woodCollected}.`;
+      }
+      function finishGame() {
+        mode = "mars";
+        player.x = 430;
+        player.y = 470;
+        status.textContent = "LOCATION · MARS";
+        objective.innerHTML = "<strong>You made it to Mars!</strong> Explore with WASD / arrows. Walk to the return rocket and press E to fly back.";
+        hint.textContent = "EXPLORE MARS · WALK TO THE RETURN ROCKET · PRESS E";
+        overlay.classList.add("hidden");
+        drawMarsArrival(performance.now());
+      }
+      function returnLoop(t) {
+        if (mode !== "returning") return;
+        if (t - launchStart >= 3600) {
+          mode = "playing";
+          player.x = 480;
+          player.y = 500;
+          lastTime = t;
+          status.textContent = "MISSION · EARTH, 2049";
+          objective.innerHTML = "<strong>Back on Earth!</strong> Your home base is waiting.";
+          hint.textContent = "MOVE: WASD / ARROWS · CONTINUE YOUR ADVENTURE";
+          requestAnimationFrame(loop);
+          return;
+        }
+        drawReturnFlight(t);
+        requestAnimationFrame(returnLoop);
+      }
+      function isBlocked(x, y) {
+        if (mode === "mars") return false;
+        if (mode === "inside") {
+          const furniture = [
+            { left: 260, right: 520, top: 270, bottom: 405 },
+            { left: 598, right: 806, top: 188, bottom: 281 },
+            { left: 656, right: 875, top: 330, bottom: 438 },
+            { left: 65, right: 220, top: 195, bottom: 299 }
+          ];
+          return furniture.some(obstacle => {
+            const nearestX = Math.max(obstacle.left, Math.min(x, obstacle.right));
+            const nearestY = Math.max(obstacle.top, Math.min(y, obstacle.bottom));
+            const dx = x - nearestX, dy = y - nearestY;
+            return dx * dx + dy * dy < player.r * player.r;
+          });
+        }
+        if (mode === "cave") {
+          return caveRocks.some(rock =>
+            !rock.broken && Math.hypot(x - rock.x, y - rock.y) < 38
+          );
+        }
+        if (trees.some(tree => !tree.chopped &&
+            Math.hypot(x - tree.x, y - (tree.y + 8)) < 14)) return true;
+        const obstacles = [
+          ...homes.map(home => ({
+            left: home.x - 49,
+            right: home.x + 49,
+            top: home.baseY - 80,
+            bottom: home.baseY
+          })),
+          { left: 94, right: 172, top: 250, bottom: 320 },
+          { left: 720, right: 844, top: 260, bottom: 314 },
+          { left: 438, right: 522, top: 218, bottom: 310 }
+        ];
+        return obstacles.some(obstacle => {
+          const nearestX = Math.max(obstacle.left, Math.min(x, obstacle.right));
+          const nearestY = Math.max(obstacle.top, Math.min(y, obstacle.bottom));
+          const dx = x - nearestX, dy = y - nearestY;
+          return dx * dx + dy * dy < player.r * player.r;
+        });
+      }
+      function update(dt) {
+        let dx = 0, dy = 0;
+        if (keys.has("ArrowLeft") || keys.has("a")) dx--;
+        if (keys.has("ArrowRight") || keys.has("d")) dx++;
+        if (keys.has("ArrowUp") || keys.has("w")) dy--;
+        if (keys.has("ArrowDown") || keys.has("s")) dy++;
+        const length = Math.hypot(dx, dy) || 1;
+        const moveX = dx / length * player.speed * dt;
+        const moveY = dy / length * player.speed * dt;
+        const previousX = player.x, previousY = player.y;
+        const nextX = Math.max(26, Math.min(W - 26, player.x + moveX));
+        const nextY = Math.max(150, Math.min(mode === "inside" ? 500 : H - 26, player.y + moveY));
+        if (!isBlocked(nextX, player.y)) player.x = nextX;
+        if (!isBlocked(player.x, nextY)) player.y = nextY;
+        walking = Math.hypot(player.x - previousX, player.y - previousY) > .1;
+        if (walking) walkPhase += dt * 12;
+        const direction = [
+          dy < 0 ? "NORTH" : dy > 0 ? "SOUTH" : "",
+          dx < 0 ? "WEST" : dx > 0 ? "EAST" : ""
+        ].filter(Boolean).join(" ");
+        const nearDoor = mode === "inside" || mode === "cave"
+          ? Math.hypot(player.x - 480, player.y - 466) < 55
+          : homes.some(home => Math.hypot(player.x - home.x, player.y - (home.baseY + 14)) < 56);
+        if (mode === "playing") {
+          woodPiles.forEach(pile => {
+            if (!pile.collected && Math.hypot(player.x - pile.x, player.y - pile.y) < 26) {
+              pile.collected = true;
+              woodCollected++;
+              refreshEquipment();
+              objective.innerHTML = hasWorkbench
+                ? `<strong>Wood collected!</strong> You have ${woodCollected}.`
+                : woodCollected >= 2
+                  ? `<strong>You have enough wood.</strong> Press E at BUILD TABLE HERE to make your workbench.`
+                  : `<strong>Wood collected!</strong> You have ${woodCollected}. Gather 2 and build the workbench.`;
+            }
+          });
+        }
+        const movementHint = mode === "mars"
+          ? Math.hypot(player.x - 735, player.y - 380) < 76
+            ? "PRESS E TO FLY BACK TO EARTH"
+            : "EXPLORE MARS · WALK TO THE RETURN ROCKET · PRESS E"
+          : walking
+          ? `WALKING ${direction}`
+          : nearDoor
+            ? mode === "inside"
+              ? insideHome.doorBroken ? "PRESS E TO GO OUTSIDE" : "SPACE · BREAK THE DOOR WITH YOUR AXE"
+              : mode === "cave" ? "PRESS E TO LEAVE THE CAVE" : "PRESS E TO ENTER HOME"
+          : dx || dy
+            ? "BLOCKED · TURN AND TRY ANOTHER WAY"
+            : mode === "inside"
+              ? "EXPLORE THE HOME · SPACE WITH AXE TO BREAK THE DOOR"
+              : mode === "cave"
+                ? "MOVE NEAR A ROCK · SPACE TO MINE · E AT THE EXIT"
+                : hasWorkbench
+                  ? "C · CRAFT AT WORKBENCH · E · ENTER CAVE / HOME · SPACE · USE TOOL"
+                  : "GATHER LOOSE WOOD · E AT TABLE SITE TO BUILD WORKBENCH";
+        if (hint.textContent !== movementHint) hint.textContent = movementHint;
+        if (mode === "inside") resources.forEach(resource => {
+          if (!resource.got && resource.home === insideHome.number &&
+              Math.hypot(player.x - resource.roomX, player.y - resource.roomY) < 27) {
+            resource.got = true; collected++;
+            resourceCount.textContent = `RESOURCES ${collected} / 5`;
+            if (collected === 5) {
+              objective.innerHTML = "<strong>You found the supplies!</strong> Building your rocket…";
+              status.textContent = "ROCKET READY · LAUNCHING";
+              mode = "launching";
+              launchStart = performance.now();
+              requestAnimationFrame(launchLoop);
+            } else {
+              objective.innerHTML = `<strong>${resource.name} found!</strong> ${5 - collected} glowing supplies left in other homes.`;
+            }
+          }
+        });
+      }
+      function loop(t) {
+        if (mode !== "playing" && mode !== "inside" && mode !== "cave" && mode !== "mars") return;
+        const dt = Math.min((t - lastTime) / 1000, .04); lastTime = t; elapsed += dt;
+        update(dt);
+        if (mode === "inside") drawInterior(t);
+        else if (mode === "cave") drawCave(t);
+        else if (mode === "mars") drawMarsArrival(t);
+        else drawWorld(t);
+        requestAnimationFrame(loop);
+      }
+      function launchLoop(t) {
+        if (mode !== "launching") return;
+        if (t - launchStart >= 5200) {
+          finishGame();
+          return;
+        }
+        drawLaunch(t);
+        requestAnimationFrame(launchLoop);
+      }
+      start.addEventListener("click", () => {
+        if (mode === "intro") beginGame();
+      });
+      window.addEventListener("keydown", e => {
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(key)) e.preventDefault();
+        keys.add(key);
+        if (key === "e" && !e.repeat) interactWithDoor();
+        if (key === " " && !e.repeat) useTool();
+        if (key === "c" && !e.repeat) craftAtWorkbench();
+        if (mode === "intro" && e.key === "Enter") beginGame();
+      });
+      window.addEventListener("keyup", e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+      window.addEventListener("blur", () => keys.clear());
+      document.querySelectorAll("[data-dir]").forEach(button => {
+        const direction = button.dataset.dir;
+        const key = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[direction];
+        button.addEventListener("pointerdown", e => { e.preventDefault(); button.setPointerCapture(e.pointerId); keys.add(key); });
+        ["pointerup", "pointercancel"].forEach(event => button.addEventListener(event, () => keys.delete(key)));
+      });
+      document.querySelector("[data-action='chop']").addEventListener("click", useTool);
+      document.querySelector("[data-action='interact']").addEventListener("click", interactWithDoor);
+      document.querySelector("[data-action='craft']").addEventListener("click", craftAtWorkbench);
+      refreshEquipment();
+      drawBackground(0);
+    })();
+  </script>
+</body>
+</html>
